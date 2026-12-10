@@ -1,0 +1,6 @@
+[submodule "Plugins/Rureal"]
+	path = Plugins/Rureal
+	url = https://github.com/TrifingZW/Rureal.git
+[submodule "Plugins/UnrealSharp"]
+	path = Plugins/UnrealSharp
+	url = https://github.com/UnrealSharp/UnrealSharp.git
