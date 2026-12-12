@@ -660,15 +660,7 @@ impl UEnumPropertyFixture {
     }
 }
 
-#[udelegate]
-trait FAsyncFinished {
-    fn on_finished();
-}
-
-#[uclass(
-    base = "/Script/Rureal.RurealAsyncActionBase",
-    delegates = { on_finished: "FAsyncFinished" }
-)]
+#[uclass(base = "/Script/Rureal.RurealAsyncActionBase")]
 #[derive(Default)]
 struct UTestRustAsyncCounter {}
 
