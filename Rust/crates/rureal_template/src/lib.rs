@@ -313,6 +313,43 @@ impl ATestRustActor {
         }
         73
     }
+
+    fn probe_array_return_staging(
+        value: &mut String,
+        reject_return: bool,
+        #[out] output: &mut String,
+    ) -> RsArray<String> {
+        if reject_return {
+            return ["first".to_owned(), "bad\0second".to_owned()]
+                .into_iter()
+                .collect();
+        }
+        *output = "written-out".to_owned();
+        let _ = value;
+        ["first".to_owned(), "second".to_owned()]
+            .into_iter()
+            .collect()
+    }
+
+    fn probe_container_output_staging(
+        values: &mut RsMap<i32, String>,
+        #[out] output: &mut RsSet<String>,
+        reject_return: bool,
+    ) -> RsArray<String> {
+        if reject_return {
+            return ["ret-first".to_owned(), "bad\0second".to_owned()]
+                .into_iter()
+                .collect();
+        }
+        values.insert(1, "caller-a-ref".to_owned());
+        values.insert(2, "caller-b-ref".to_owned());
+        values.insert(99, "added".to_owned());
+        output.insert("out-first".to_owned());
+        output.insert("out-second".to_owned());
+        ["ret-first".to_owned(), "ret-second".to_owned()]
+            .into_iter()
+            .collect()
+    }
 }
 
 impl ITestRustProbe for ATestRustActor {
