@@ -325,7 +325,7 @@ impl ATestRustActor {
                 .collect();
         }
         *output = "written-out".to_owned();
-        let _ = value;
+        *value = "caller-ref-updated".to_owned();
         ["first".to_owned(), "second".to_owned()]
             .into_iter()
             .collect()
@@ -349,6 +349,38 @@ impl ATestRustActor {
         ["ret-first".to_owned(), "ret-second".to_owned()]
             .into_iter()
             .collect()
+    }
+
+    fn probe_map_return_staging(
+        value: &mut String,
+        #[out] output: &mut String,
+        reject_return: bool,
+    ) -> RsMap<i32, String> {
+        let mut result = RsMap::new();
+        result.insert(11, "first".to_owned());
+        if reject_return {
+            result.insert(22, "bad\0second".to_owned());
+            return result;
+        }
+        result.insert(22, "second".to_owned());
+        *value = "caller-ref-updated".to_owned();
+        *output = "written-out".to_owned();
+        result
+    }
+
+    fn probe_wide_set_return(
+        value: &mut String,
+        #[out] output: &mut String,
+        empty: bool,
+    ) -> RsSet<u64> {
+        *value = "caller-ref-updated".to_owned();
+        *output = "written-out".to_owned();
+        let mut result = RsSet::new();
+        if !empty {
+            result.insert(u64::MAX - 1);
+            result.insert(u64::MAX);
+        }
+        result
     }
 }
 
