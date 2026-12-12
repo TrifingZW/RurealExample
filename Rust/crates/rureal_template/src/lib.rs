@@ -9,13 +9,23 @@ fn on_load(context: &mut InitContext) {
 }
 
 #[uenum]
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Default, Clone, Copy, PartialEq, Eq, Hash)]
 enum ETestRustColor {
     #[default]
     #[meta(DisplayName = "Red")]
     Red,
     Green,
     Blue,
+}
+
+impl RurealKey for ETestRustColor {
+    fn key_eq(&self, other: &Self) -> bool {
+        self == other
+    }
+
+    fn key_hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        core::hash::Hash::hash(&(*self as i32), state);
+    }
 }
 
 #[ustruct]
@@ -46,6 +56,21 @@ struct FTestRustWide {
 // SAFETY: fixed-size, repr(C), no references or ownership state.
 unsafe impl rureal::core::script::structure::ScriptStructBlittable for FTestRustWide {}
 
+#[ustruct]
+#[derive(Default, Clone)]
+struct FWritebackStruct {
+    #[uproperty]
+    number: i32,
+    #[uproperty]
+    strings: RsArray<String>,
+}
+
+static ENUM_BODY_COUNT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+fn enum_body_count() -> u32 {
+    ENUM_BODY_COUNT.fetch_add(1, core::sync::atomic::Ordering::Relaxed) + 1
+}
+
 #[uinterface]
 trait ITestRustProbe {
     fn probe_value(&self, value: i32) -> i32;
@@ -74,6 +99,12 @@ struct ATestRustActor {
     optional_text: Option<FText>,
     #[uproperty(struct_path = "/Script/RurealGenerated.FTestRustWide")]
     wide: FTestRustWide,
+    #[uproperty(struct_path = "/Script/RurealGenerated.FWritebackStruct")]
+    writeback_struct: FWritebackStruct,
+    #[uproperty]
+    writeback_map: RsMap<i32, FText>,
+    #[uproperty]
+    writeback_set: RsSet<String>,
 }
 
 #[ufunction]
@@ -381,6 +412,89 @@ impl ATestRustActor {
             result.insert(u64::MAX);
         }
         result
+    }
+
+    fn probe_struct_property_writeback(
+        &mut self,
+        fail: bool,
+        empty: bool,
+        #[out] output: &mut i32,
+    ) -> i32 {
+        if fail {
+            self.writeback_struct.number = 17;
+            self.writeback_struct.strings.clear();
+            self.writeback_struct.strings.push("first".to_owned());
+            self.writeback_struct.strings.push("bad\0second".to_owned());
+            return 73;
+        }
+        self.writeback_struct.number = if empty { 29 } else { 17 };
+        self.writeback_struct.strings.clear();
+        if !empty {
+            self.writeback_struct.strings.push("first".to_owned());
+            self.writeback_struct.strings.push("second".to_owned());
+        }
+        *output = 0x5A5A;
+        73
+    }
+
+    fn probe_map_property_writeback(
+        &mut self,
+        fail: bool,
+        empty: bool,
+        #[out] output: &mut i32,
+    ) -> i32 {
+        self.writeback_map.clear();
+        if !empty {
+            self.writeback_map.insert(11, FText::new("first"));
+            self.writeback_map.insert(22, FText::new("second"));
+        }
+        if fail {
+            self.writeback_map.insert(11, FText::new("bad\0value"));
+            return 73;
+        }
+        *output = 0x5A5A;
+        73
+    }
+
+    fn probe_set_property_writeback(
+        &mut self,
+        fail: bool,
+        empty: bool,
+        #[out] output: &mut i32,
+    ) -> i32 {
+        self.writeback_set.clear();
+        if !empty {
+            self.writeback_set.insert("first".to_owned());
+            self.writeback_set.insert("second".to_owned());
+        }
+        if fail {
+            self.writeback_set.insert("bad\0value".to_owned());
+            return 73;
+        }
+        *output = 0x5A5A;
+        73
+    }
+
+    fn enum_container_body_count() -> u32 {
+        ENUM_BODY_COUNT.load(core::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn probe_enum_map_key(values: &mut RsMap<ETestRustColor, i32>) -> i32 {
+        values.clear();
+        enum_body_count();
+        719
+    }
+
+    fn probe_enum_map_value(values: &mut RsMap<i32, ETestRustColor>) -> i32 {
+        values.clear();
+        enum_body_count();
+        11
+    }
+
+    fn probe_enum_set_element(values: &mut RsSet<ETestRustColor>) -> i32 {
+        values.clear();
+        enum_body_count();
+        5
     }
 }
 
