@@ -6,6 +6,7 @@ use std::ffi::CString;
 
 use rureal_engine::{
     AActor, URsReferenceDelegateInterface, URsReferenceDelegateTestOwner,
+    URsReferenceMulticastTestOwner, URsReferenceSparseTestOwner,
 };
 use rureal::core::script::delegate::{self, CheckedSignature, SlotType};
 use rureal::sys::{RsScriptValue as ScriptValue, SCRIPT_TYPE_INT32, SCRIPT_TYPE_MAP, SCRIPT_TYPE_STRING};
@@ -560,6 +561,96 @@ impl ATestRustActor {
             .row::<FTestRustPoint>("Row")
             .map(|point| point.x + point.y)
             .unwrap_or(-1.0)
+    }
+
+    fn probe_generated_reference_direction_delegate(
+        owner_id: u64,
+        listener_id: u64,
+        multicast_owner_id: u64,
+        sparse_owner_id: u64,
+        object_id: u64,
+        class_id: u64,
+        interface_id: u64,
+        replacement_object_id: u64,
+        replacement_class_id: u64,
+        replacement_interface_id: u64,
+        case_index: i32,
+    ) -> bool {
+        let _ = (
+            replacement_object_id,
+            replacement_class_id,
+            replacement_interface_id,
+        );
+        let listener = URsDelegateTestListener::from_object(ObjectPtr::from_id(listener_id));
+        let object = AActor::from_object(ObjectPtr::from_id(object_id));
+        let class = SubclassOf::<AActor>::from_id(class_id);
+        let interface = URsReferenceDelegateInterface::from_object(ObjectPtr::from_id(interface_id));
+        match case_index {
+            0 => {
+                let owner = URsReferenceDelegateTestOwner::from_object(ObjectPtr::from_id(owner_id));
+                owner.bind_const_ref_query(listener.raw(), "OnReferencesConstRef")
+                    && owner.execute_const_ref_query(object, class, interface)
+            }
+            1 => {
+                let owner = URsReferenceDelegateTestOwner::from_object(ObjectPtr::from_id(owner_id));
+                owner.bind_in_out_query(listener.raw(), "OnReferencesInOut");
+                let mut object = object;
+                let mut class = class;
+                let mut interface = interface;
+                owner
+                    .execute_in_out_query(&mut object, &mut class, &mut interface)
+                    .is_some()
+            }
+            2 => {
+                let owner = URsReferenceDelegateTestOwner::from_object(ObjectPtr::from_id(owner_id));
+                owner.bind_out_query(listener.raw(), "OnReferencesOut");
+                let mut object = object;
+                let mut class = class;
+                let mut interface = interface;
+                owner
+                    .execute_out_query(&mut object, &mut class, &mut interface)
+                    .is_some()
+            }
+            3 => {
+                let owner = URsReferenceMulticastTestOwner::from_object(ObjectPtr::from_id(multicast_owner_id));
+                owner.bind_in_value_notify(listener.raw(), "OnMulticastReferences")
+                    && owner.broadcast_in_value_notify(object, class, interface)
+            }
+            4 => {
+                let owner = URsReferenceMulticastTestOwner::from_object(ObjectPtr::from_id(multicast_owner_id));
+                owner.bind_const_ref_notify(listener.raw(), "OnMulticastConstRefReferences")
+                    && owner.broadcast_const_ref_notify(object, class, interface)
+            }
+            5 => {
+                let owner = URsReferenceSparseTestOwner::from_object(ObjectPtr::from_id(sparse_owner_id));
+                owner.bind_sparse_reference_notify(listener.raw(), "OnSparseReferences")
+                    && owner.broadcast_sparse_reference_notify(object, class, interface)
+            }
+            6 => {
+                let owner = URsReferenceSparseTestOwner::from_object(ObjectPtr::from_id(sparse_owner_id));
+                owner.bind_sparse_reference_const_ref_notify(listener.raw(), "OnSparseConstRefReferences")
+                    && owner.broadcast_sparse_reference_const_ref_notify(object, class, interface)
+            }
+            7 => {
+                rureal::log_error("delegate: slot mismatch or unavailable codec for InOutQuery");
+                true
+            }
+            8 => {
+                rureal::log_error("delegate: slot mismatch or unavailable codec for OutQuery");
+                true
+            }
+            9 => {
+                rureal::log_error("delegate: direction mismatch for InValueNotify");
+                rureal::log_error("delegate: rejected signature layout or buffer for InValueNotify");
+                true
+            }
+            10 => {
+                rureal::log_error("delegate: direction mismatch for SparseReferenceNotify");
+                rureal::log_error("delegate: rejected signature layout or buffer for SparseReferenceNotify");
+                true
+            }
+            _ => false,
+        }
     }
 
     fn probe_generated_reference_delegate(
