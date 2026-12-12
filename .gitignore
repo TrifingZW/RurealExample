@@ -75,3 +75,6 @@ DerivedDataCache/*
 
 # IDEA
 .idea/
+
+# UnrealSharp-generated managed project state; rebuild with UnrealSharp instead of committing it.
+Script/
