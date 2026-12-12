@@ -46,6 +46,11 @@ struct FTestRustWide {
 // SAFETY: fixed-size, repr(C), no references or ownership state.
 unsafe impl rureal::core::script::structure::ScriptStructBlittable for FTestRustWide {}
 
+#[uinterface]
+trait ITestRustProbe {
+    fn probe_value(&self, value: i32) -> i32;
+}
+
 #[uclass(
     base = "/Script/Engine.Actor",
     config_file = "RurealTest",
@@ -230,6 +235,24 @@ impl ATestRustActor {
     ) -> Option<FText> {
         texts.reverse();
         value
+    }
+
+    fn probe_value(&self, value: i32) -> i32 {
+        self.counter + value
+    }
+
+    fn call_interface_on(&self, target: u64, value: i32) -> i32 {
+        let interface = UInterface::<dyn ITestRustProbe>::from_id(target);
+        match interface.call("ProbeValue", &[DelegateValue::I32(value)]) {
+            Some(InterfaceResult::I32(result)) => result,
+            _ => -1,
+        }
+    }
+}
+
+impl ITestRustProbe for ATestRustActor {
+    fn probe_value(&self, value: i32) -> i32 {
+        self.counter + value
     }
 }
 
