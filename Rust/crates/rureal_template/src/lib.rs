@@ -161,7 +161,7 @@ impl ATestRustActor {
     }
 
     fn write_out_u32(&self, #[out] value: &mut u32) {
-        *value = 0x5a5a;
+        *value = 0xA5A5A5A5;
     }
 
     fn echo_optional_wide(&self, value: Option<i64>) -> Option<i64> {
@@ -174,6 +174,22 @@ impl ATestRustActor {
 
     fn echo_object(&self, value: UObj) -> UObj {
         UObj::from_id(value.id())
+    }
+
+    fn echo_weak(&self, value: WeakObjectPtr) -> WeakObjectPtr {
+        value
+    }
+
+    fn echo_lazy(&self, value: LazyObjectPtr) -> LazyObjectPtr {
+        value
+    }
+
+    fn weak_alive(&self, value: WeakObjectPtr) -> bool {
+        value.is_valid()
+    }
+
+    fn id_alive(&self, value: u64) -> bool {
+        UObj::<()>::from_id(value).is_valid()
     }
 
     fn read_wide(&self) -> i64 {
