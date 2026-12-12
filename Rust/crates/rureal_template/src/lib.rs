@@ -2,6 +2,10 @@
 #![allow(non_snake_case)]
 
 use rureal_engine::URsDelegateTestListener;
+use std::ffi::CString;
+
+use rureal::core::script::delegate::{self, CheckedSignature, SlotType};
+use rureal::sys::{RsScriptValue as ScriptValue, SCRIPT_TYPE_INT32, SCRIPT_TYPE_MAP, SCRIPT_TYPE_STRING};
 use rureal::prelude::*;
 
 #[entry]
@@ -553,6 +557,53 @@ impl ATestRustActor {
             .row::<FTestRustPoint>("Row")
             .map(|point| point.x + point.y)
             .unwrap_or(-1.0)
+    }
+
+    fn probe_generated_map_delegate(
+        owner_id: u64,
+        listener_id: u64,
+        case_index: i32,
+    ) -> bool {
+        let map_slot = SlotType::Container((SCRIPT_TYPE_MAP, SCRIPT_TYPE_INT32, SCRIPT_TYPE_STRING));
+        let names = ["Input", "InOutEntries", "OutEntries"];
+        let directions = [3, 2, 1];
+        let slots = [Some(map_slot), Some(map_slot), Some(map_slot)];
+        let signature = CheckedSignature::new(&names, &directions, &slots, Some(map_slot));
+        match case_index {
+            0 | 1 => {
+                if !delegate::add(owner_id, "MapQuery", listener_id, "QueryMaps") {
+                    return false;
+                }
+                let entries: &[(i32, &str)] = if case_index == 0 {
+                    &[]
+                } else {
+                    &[(7, "first"), (8, "second")]
+                };
+                delegate::execute_checked(owner_id, "MapQuery", &signature, &[], |mut call| {
+                    for (key, value) in entries {
+                        let key = ScriptValue::number_bits(SCRIPT_TYPE_INT32, *key as i64 as u64);
+                        let text = CString::new(*value).ok()?;
+                        let value = ScriptValue::string(SCRIPT_TYPE_STRING, text.as_ptr());
+                        // SAFETY: payloads are locals valid until dispatch returns.
+                        if !unsafe { call.add_param_map_value(0, &key, &value) } {
+                            return None;
+                        }
+                    }
+                    Some(())
+                })
+                .is_some()
+            }
+            2 => {
+                rureal::log_error("delegate: return slot mismatch or unavailable codec for MapQuery");
+                true
+            }
+            3 => {
+                delegate::remove(owner_id, "MapQuery", 0, "");
+                delegate::execute_checked(owner_id, "MapQuery", &signature, &[], |_| Some(()))
+                    .is_none()
+            }
+            _ => false,
+        }
     }
 
     fn probe_generated_array_set_delegate(
