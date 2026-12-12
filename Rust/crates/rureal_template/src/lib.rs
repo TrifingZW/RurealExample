@@ -587,6 +587,26 @@ impl UEnumPropertyFixture {
     }
 }
 
+#[udelegate]
+trait FAsyncFinished {
+    fn on_finished();
+}
+
+#[uclass(
+    base = "/Script/Rureal.RurealAsyncActionBase",
+    delegates = { on_finished: "FAsyncFinished" }
+)]
+#[derive(Default)]
+struct UTestRustAsyncCounter {}
+
+#[ufunction]
+impl UTestRustAsyncCounter {
+    #[ufunction(returns = "/Script/Rureal.RurealAsyncActionBase")]
+    fn create() -> UObj {
+        UObj::from_id(0)
+    }
+}
+
 #[uclass(base = "/Script/Engine.Actor")]
 #[derive(Default)]
 struct ARurealBenchmarkActor {}
