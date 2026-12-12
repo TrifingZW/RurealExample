@@ -103,7 +103,7 @@ impl ATestRustActor {
         i32::from(value == 0x5a5a)
     }
 
-    fn add_points(left: FTestRustPoint, right: FTestRustPoint) -> FTestRustPoint {
+    fn add_points(&self, left: FTestRustPoint, right: FTestRustPoint) -> FTestRustPoint {
         FTestRustPoint {
             x: left.x + right.x,
             y: left.y + right.y,
