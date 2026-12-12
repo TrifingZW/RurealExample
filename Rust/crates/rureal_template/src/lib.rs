@@ -65,6 +65,13 @@ struct FWritebackStruct {
     strings: RsArray<String>,
 }
 
+#[ustruct]
+#[derive(Default, Clone)]
+struct FEnumFields {
+    #[uproperty]
+    values: RsArray<ETestRustColor>,
+}
+
 static ENUM_BODY_COUNT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 fn enum_body_count() -> u32 {
@@ -501,6 +508,49 @@ impl ATestRustActor {
 impl ITestRustProbe for ATestRustActor {
     fn probe_value(&self, value: i32) -> i32 {
         self.counter + value
+    }
+}
+
+#[uclass(base = "/Script/CoreUObject.Object")]
+#[derive(Default)]
+struct UEnumPropertyFixture {
+    #[uproperty]
+    items: RsArray<ETestRustColor>,
+    #[uproperty]
+    by_color: RsMap<ETestRustColor, i32>,
+    #[uproperty]
+    colors_by_id: RsMap<i32, ETestRustColor>,
+    #[uproperty]
+    colors: RsSet<ETestRustColor>,
+    #[uproperty]
+    optional_color: Option<ETestRustColor>,
+    #[uproperty(struct_path = "/Script/RurealGenerated.FEnumFields")]
+    fields: FEnumFields,
+    #[uproperty(struct_path = "/Script/RurealGenerated.FEnumFields")]
+    optional_fields: Option<FEnumFields>,
+}
+
+#[ufunction]
+impl UEnumPropertyFixture {
+    fn read_enum_properties(&mut self) -> i32 {
+        enum_body_count();
+        if self.optional_fields.is_some() {
+            2
+        } else if !self.items.is_empty()
+            || !self.by_color.is_empty()
+            || !self.colors_by_id.is_empty()
+            || !self.colors.is_empty()
+            || self.optional_color.is_some()
+            || !self.fields.values.is_empty()
+        {
+            1
+        } else {
+            0
+        }
+    }
+
+    fn enum_property_body_calls() -> u32 {
+        ENUM_BODY_COUNT.load(core::sync::atomic::Ordering::Relaxed)
     }
 }
 
