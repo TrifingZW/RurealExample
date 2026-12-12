@@ -503,6 +503,38 @@ impl ATestRustActor {
         enum_body_count();
         5
     }
+
+    fn probe_container_reference_read(
+        values: &RsMap<SubclassOf, Option<UObj>>,
+        #[out] class_id: &mut u64,
+        #[out] object_id: &mut u64,
+        reject_return: bool,
+    ) -> String {
+        if reject_return {
+            return "bad\0return".to_owned();
+        }
+        if let Some((key, value)) = values.iter().next() {
+            *class_id = key.id();
+            match value {
+                Some(object) => {
+                    *object_id = object.id();
+                    if object.id() == 0 {
+                        "null".to_owned()
+                    } else {
+                        "live".to_owned()
+                    }
+                }
+                None => {
+                    *object_id = u64::MAX;
+                    "unset".to_owned()
+                }
+            }
+        } else {
+            *class_id = 0;
+            *object_id = u64::MAX;
+            "empty".to_owned()
+        }
+    }
 }
 
 impl ITestRustProbe for ATestRustActor {
