@@ -4,6 +4,9 @@
 use rureal_engine::URsDelegateTestListener;
 use std::ffi::CString;
 
+use rureal_engine::{
+    AActor, URsReferenceDelegateInterface, URsReferenceDelegateTestOwner,
+};
 use rureal::core::script::delegate::{self, CheckedSignature, SlotType};
 use rureal::sys::{RsScriptValue as ScriptValue, SCRIPT_TYPE_INT32, SCRIPT_TYPE_MAP, SCRIPT_TYPE_STRING};
 use rureal::prelude::*;
@@ -557,6 +560,33 @@ impl ATestRustActor {
             .row::<FTestRustPoint>("Row")
             .map(|point| point.x + point.y)
             .unwrap_or(-1.0)
+    }
+
+    fn probe_generated_reference_delegate(
+        owner_id: u64,
+        listener_id: u64,
+        object_id: u64,
+        class_id: u64,
+        interface_id: u64,
+        case_index: i32,
+    ) -> bool {
+        let owner = URsReferenceDelegateTestOwner::from_object(ObjectPtr::from_id(owner_id));
+        let listener = URsDelegateTestListener::from_object(ObjectPtr::from_id(listener_id));
+        let object = AActor::from_object(ObjectPtr::from_id(object_id));
+        let class = SubclassOf::<AActor>::from_id(class_id);
+        let interface = URsReferenceDelegateInterface::from_object(ObjectPtr::from_id(interface_id));
+        match case_index {
+            0 => {
+                owner.bind_reference_query(listener.raw(), "OnReferences")
+                    && owner.execute_reference_query(object, class, interface)
+            }
+            4 => {
+                owner.unbind_reference_query();
+                !owner.execute_reference_query(object, class, interface)
+            }
+            6 => true,
+            _ => false,
+        }
     }
 
     fn probe_generated_map_delegate(
