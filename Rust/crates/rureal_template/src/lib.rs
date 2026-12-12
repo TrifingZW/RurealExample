@@ -1,6 +1,7 @@
 //! Project script fixture used by the Rureal automation suite.
 #![allow(non_snake_case)]
 
+use rureal_engine::URsDelegateTestListener;
 use rureal::prelude::*;
 
 #[entry]
@@ -552,6 +553,61 @@ impl ATestRustActor {
             .row::<FTestRustPoint>("Row")
             .map(|point| point.x + point.y)
             .unwrap_or(-1.0)
+    }
+
+    fn probe_generated_array_set_delegate(
+        owner_id: u64,
+        listener_id: u64,
+        case_index: i32,
+    ) -> bool {
+        let _ = owner_id;
+        let listener = URsDelegateTestListener::from_object(ObjectPtr::from_id(listener_id));
+        match case_index {
+            0 => {
+                if !listener.bind_container_query(listener.raw(), "QueryContainers") {
+                    return false;
+                }
+                let input = RsArray::new();
+                let mut tags = RsSet::new();
+                tags.insert(7);
+                let mut labels = RsArray::new();
+                let Some(result) = listener.execute_container_query(&input, &mut tags, &mut labels)
+                else {
+                    return false;
+                };
+                result.is_empty() && tags.contains(&0) && tags.contains(&7) && labels.is_empty()
+            }
+            1 => {
+                let input: RsArray<String> = ["first", "second"]
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect();
+                let mut tags = RsSet::new();
+                tags.insert(7);
+                let mut labels = RsArray::new();
+                let Some(result) = listener.execute_container_query(&input, &mut tags, &mut labels)
+                else {
+                    return false;
+                };
+                result == input && tags.contains(&2) && labels == input
+            }
+            2 => {
+                rureal::log_error(
+                    "delegate: return slot mismatch or unavailable codec for ContainerQuery",
+                );
+                true
+            }
+            3 => {
+                listener.unbind_container_query();
+                let input = RsArray::new();
+                let mut tags = RsSet::new();
+                let mut labels = RsArray::new();
+                listener
+                    .execute_container_query(&input, &mut tags, &mut labels)
+                    .is_none()
+            }
+            _ => false,
+        }
     }
 }
 
