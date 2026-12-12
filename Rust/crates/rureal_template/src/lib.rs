@@ -295,10 +295,6 @@ impl ATestRustActor {
         value
     }
 
-    fn probe_value(&self, value: i32) -> i32 {
-        self.counter + value
-    }
-
     fn call_interface_on(&self, target: u64, value: i32) -> i32 {
         let interface = UInterface::<dyn ITestRustProbe>::from_id(target);
         match interface.call("ProbeValue", &[DelegateValue::I32(value)]) {
@@ -783,6 +779,7 @@ impl ATestRustActor {
     }
 }
 
+#[uapi]
 impl ITestRustProbe for ATestRustActor {
     fn probe_value(&self, value: i32) -> i32 {
         self.counter + value
