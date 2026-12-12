@@ -248,6 +248,71 @@ impl ATestRustActor {
             _ => -1,
         }
     }
+
+    fn probe_array_writeback(&self, values: &mut RsArray<String>, fail: bool) -> i32 {
+        values.clear();
+        values.push("first".to_owned());
+        values.push("second".to_owned());
+        if fail {
+            values.push("bad\0value".to_owned());
+        }
+        73
+    }
+
+    fn probe_string_map_writeback(
+        &self,
+        values: &mut RsMap<String, String>,
+        fail: bool,
+        empty: bool,
+    ) -> i32 {
+        values.clear();
+        if !empty {
+            values.insert(String::new(), "old-\u{e9}-\u{6587}\u{1f680}".to_owned());
+            values.insert("\u{6587}\u{1f680}".to_owned(), String::new());
+            values.insert("kept".to_owned(), "unchanged".to_owned());
+        }
+        if fail {
+            values.insert("bad".to_owned(), "bad\0value".to_owned());
+        }
+        73
+    }
+
+    fn probe_string_set_writeback(
+        &self,
+        values: &mut RsSet<String>,
+        fail: bool,
+        empty: bool,
+    ) -> i32 {
+        values.clear();
+        if !empty {
+            values.insert("kept".to_owned());
+            if fail {
+                values.insert("seed-\u{1f680}".to_owned());
+                values.insert("bad\0value".to_owned());
+            } else {
+                values.insert(String::new());
+                values.insert("\u{6587}\u{1f680}".to_owned());
+            }
+        }
+        73
+    }
+
+    fn probe_unsigned_map_writeback(
+        &self,
+        values: &mut RsMap<u64, String>,
+        fail: bool,
+        empty: bool,
+    ) -> i32 {
+        values.clear();
+        if !empty {
+            values.insert(u64::MAX - 1, "A-low".to_owned());
+            values.insert(u64::MAX, "B-high".to_owned());
+        }
+        if fail {
+            values.insert(0, "bad\0value".to_owned());
+        }
+        73
+    }
 }
 
 impl ITestRustProbe for ATestRustActor {
