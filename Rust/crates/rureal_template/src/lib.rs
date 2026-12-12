@@ -36,12 +36,23 @@ struct FTestRustPoint {
     x: f32,
     #[uproperty]
     y: f32,
-    #[uproperty]
-    z: f32,
 }
 
 // SAFETY: fixed-size, repr(C), no references or ownership state.
 unsafe impl rureal::core::script::structure::ScriptStructBlittable for FTestRustPoint {}
+
+#[ustruct]
+#[repr(C)]
+#[derive(Default, Clone, Copy)]
+struct FTestRustPointAlt {
+    #[uproperty]
+    x: f32,
+    #[uproperty]
+    y: f32,
+}
+
+// SAFETY: fixed-size, repr(C), no references or ownership state.
+unsafe impl rureal::core::script::structure::ScriptStructBlittable for FTestRustPointAlt {}
 
 #[ustruct]
 #[repr(C)]
@@ -146,12 +157,11 @@ impl ATestRustActor {
         FTestRustPoint {
             x: left.x + right.x,
             y: left.y + right.y,
-            z: left.z + right.z,
         }
     }
 
     fn sum_point(&self, point: &FTestRustPoint) -> f32 {
-        point.x + point.y + point.z
+        point.x + point.y
     }
 
     fn translate_point(&self, point: &mut FTestRustPoint) {
@@ -535,6 +545,13 @@ impl ATestRustActor {
             *object_id = u64::MAX;
             "empty".to_owned()
         }
+    }
+
+    fn read_point_row(&self, table: UObj) -> f32 {
+        DataTable::from_object(table.object())
+            .row::<FTestRustPoint>("Row")
+            .map(|point| point.x + point.y)
+            .unwrap_or(-1.0)
     }
 }
 
