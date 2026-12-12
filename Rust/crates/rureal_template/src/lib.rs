@@ -239,18 +239,46 @@ struct ARurealBenchmarkActor {}
 
 #[ufunction]
 impl ARurealBenchmarkActor {
-    fn benchmark_noop(&self) {}
+    fn BenchmarkNoop(&self) {}
 
-    fn benchmark_value(&self, value: i32) -> i32 {
+    fn BenchmarkValue(&self, value: i32) -> i32 {
         value
     }
 
-    fn bump_i32(&self, value: &mut i32) {
+    fn BumpI32(&self, value: &mut i32) {
         *value += 1;
     }
 
-    fn write_out_i32(&self, #[out] value: &mut i32) {
+    fn WriteOutI32(&self, #[out] value: &mut i32) {
         *value = 0x5a5a;
+    }
+
+    fn BenchmarkString(&self, value: String) -> String {
+        value
+    }
+
+    fn BenchmarkStringOut(&self, value: String, #[out] output: &mut String) {
+        *output = value;
+    }
+
+    fn BenchmarkMixed(&self, input: i32, value: &mut i32, #[out] output: &mut i32) -> i32 {
+        *value ^= input;
+        *output = !*value;
+        input ^ *output
+    }
+
+    fn BenchmarkMatrix(&self, value: FMatrix) -> FMatrix {
+        value
+    }
+
+    fn BenchmarkStrings(&self, value: &mut RsArray<String>) {
+        value.reverse();
+    }
+
+    fn BenchmarkBatch(&self, value: &mut RsArray<i32>) {
+        for item in value.iter_mut() {
+            *item += 1;
+        }
     }
 }
 
@@ -260,3 +288,18 @@ impl ARurealBenchmarkActor {
 )]
 #[derive(Default)]
 struct ATestRustComponentOverride {}
+
+#[uclass(base = "/Script/Engine.Character")]
+#[derive(Default)]
+struct ATestRustNativeEventProbe {
+    #[uproperty]
+    jump_count: i32,
+}
+
+#[ufunction]
+impl ATestRustNativeEventProbe {
+    #[ufunction(event)]
+    fn on_jumped(&mut self) {
+        self.jump_count += 1;
+    }
+}
