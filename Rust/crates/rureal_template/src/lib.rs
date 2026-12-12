@@ -86,8 +86,7 @@ trait ITestRustProbe {
 #[uclass(
     base = "/Script/Engine.Actor",
     config_file = "RurealTest",
-    meta(ShortToolTip = "Rust actor used by the Rureal smoke tests."),
-    components = { mesh: "/Script/Engine.StaticMeshComponent" }
+    meta(ShortToolTip = "Rust actor used by the Rureal smoke tests.")
 )]
 #[derive(Default)]
 struct ATestRustActor {
@@ -104,6 +103,8 @@ struct ATestRustActor {
     optional_color: Option<ETestRustColor>,
     #[uproperty]
     optional_text: Option<FText>,
+    #[uproperty(root_component, struct_path = "/Script/Engine.StaticMeshComponent")]
+    mesh: UObj,
     #[uproperty(struct_path = "/Script/RurealGenerated.FTestRustWide")]
     wide: FTestRustWide,
     #[uproperty(struct_path = "/Script/RurealGenerated.FWritebackStruct")]
