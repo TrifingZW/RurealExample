@@ -1,0 +1,186 @@
+//! Project script fixture used by the Rureal automation suite.
+#![allow(non_snake_case)]
+
+use rureal::prelude::*;
+
+#[entry]
+fn on_load(context: &mut InitContext) {
+    context.log_info("rureal_template online");
+}
+
+#[uenum]
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum ETestRustColor {
+    #[default]
+    #[meta(DisplayName = "Red")]
+    Red,
+    Green,
+    Blue,
+}
+
+#[ustruct]
+#[repr(C)]
+#[derive(Default, Clone, Copy, PartialEq)]
+struct FTestRustPoint {
+    #[uproperty]
+    x: f32,
+    #[uproperty]
+    y: f32,
+    #[uproperty]
+    z: f32,
+}
+
+// SAFETY: fixed-size, repr(C), no references or ownership state.
+unsafe impl rureal::core::script::structure::ScriptStructBlittable for FTestRustPoint {}
+
+#[ustruct]
+#[repr(C)]
+#[derive(Default, Clone, Copy)]
+struct FTestRustWide {
+    #[uproperty]
+    Signed: i64,
+    #[uproperty]
+    Unsigned: u64,
+}
+
+// SAFETY: fixed-size, repr(C), no references or ownership state.
+unsafe impl rureal::core::script::structure::ScriptStructBlittable for FTestRustWide {}
+
+#[uclass(
+    base = "/Script/Engine.Actor",
+    config_file = "RurealTest",
+    meta(ShortToolTip = "Rust actor used by the Rureal smoke tests."),
+    components = { mesh: "/Script/Engine.StaticMeshComponent" }
+)]
+#[derive(Default)]
+struct ATestRustActor {
+    #[uproperty(meta(
+        DisplayName = "Counter",
+        Category = "Gameplay",
+        ClampMin = "0",
+        Keywords = "counter,score"
+    ))]
+    counter: i32,
+    #[uproperty]
+    counter32: u32,
+    #[uproperty]
+    optional_color: Option<ETestRustColor>,
+    #[uproperty(struct_path = "/Script/RurealGenerated.FTestRustWide")]
+    wide: FTestRustWide,
+}
+
+#[ufunction]
+impl ATestRustActor {
+    fn ping(&self) -> i32 {
+        1
+    }
+
+    #[ufunction(meta(CPP_Default_Amount = "1"))]
+    fn add_to_counter(&mut self, amount: i32) {
+        self.counter += amount;
+    }
+
+    fn bump_i32(&self, value: &mut i32) {
+        *value += 1;
+    }
+
+    fn double_value(&self, value: i32) -> i32 {
+        value * 2
+    }
+
+    fn write_out_i32(&self, #[out] value: &mut i32) {
+        *value = 0x5a5a;
+    }
+
+    fn is_out_marker_i32(&self, value: i32) -> i32 {
+        i32::from(value == 0x5a5a)
+    }
+
+    fn add_points(left: FTestRustPoint, right: FTestRustPoint) -> FTestRustPoint {
+        FTestRustPoint {
+            x: left.x + right.x,
+            y: left.y + right.y,
+            z: left.z + right.z,
+        }
+    }
+
+    fn sum_point(&self, point: &FTestRustPoint) -> f32 {
+        point.x + point.y + point.z
+    }
+
+    fn translate_point(&self, point: &mut FTestRustPoint) {
+        point.x += 1.0;
+        point.y -= 1.0;
+    }
+
+    fn echo_color(&self, color: ETestRustColor) -> ETestRustColor {
+        color
+    }
+
+    fn optional_color_roundtrip(&self, value: Option<ETestRustColor>) -> Option<ETestRustColor> {
+        value
+    }
+
+    /// 静态 Blueprint 函数探针。
+    fn static_metadata_probe(value: i32) -> i32 {
+        value + 7
+    }
+
+    fn echo_wide(&self, value: i64) -> i64 {
+        value
+    }
+
+    fn echo_unsigned(&self, value: u64) -> u64 {
+        value
+    }
+
+    fn sum_wide(&self, values: &RsArray<i64>) -> i64 {
+        values.iter().copied().sum()
+    }
+
+    fn map_roundtrip(&self, _values: &mut RsMap<String, i64>) {}
+
+    fn bump_adjacent_wide_map_keys(&self, values: &mut RsMap<i64, i32>) {
+        for (key, value) in values.iter_mut() {
+            *value += if *key > 9_007_199_254_740_992 { 2 } else { 1 };
+        }
+    }
+
+    fn color_array(&self, _colors: &mut RsArray<ETestRustColor>) {}
+
+    fn read_counter32(&self) -> u32 {
+        self.counter32
+    }
+
+    fn echo_u32(&self, value: u32) -> u32 {
+        value
+    }
+
+    fn bump_u32(&self, value: &mut u32) {
+        *value = value.wrapping_add(1);
+    }
+
+    fn write_out_u32(&self, #[out] value: &mut u32) {
+        *value = 0x5a5a;
+    }
+
+    fn echo_optional_wide(&self, value: Option<i64>) -> Option<i64> {
+        value
+    }
+
+    fn echo_optional_unsigned(&self, value: Option<u64>) -> Option<u64> {
+        value
+    }
+
+    fn echo_object(&self, value: UObj) -> UObj {
+        UObj::from_id(value.id())
+    }
+
+    fn read_wide(&self) -> i64 {
+        self.wide.Signed
+    }
+
+    fn read_wide_unsigned(&self) -> u64 {
+        self.wide.Unsigned
+    }
+}

@@ -78,3 +78,6 @@ DerivedDataCache/*
 
 # UnrealSharp-generated managed project state; rebuild with UnrealSharp instead of committing it.
 Script/
+
+# Project Rust script build output; Cargo.lock and sources stay tracked.
+Rust/target/
