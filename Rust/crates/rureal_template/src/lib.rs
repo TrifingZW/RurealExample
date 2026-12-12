@@ -65,6 +65,8 @@ struct ATestRustActor {
     counter32: u32,
     #[uproperty]
     optional_color: Option<ETestRustColor>,
+    #[uproperty]
+    optional_text: Option<FText>,
     #[uproperty(struct_path = "/Script/RurealGenerated.FTestRustWide")]
     wide: FTestRustWide,
 }
@@ -199,4 +201,62 @@ impl ATestRustActor {
     fn read_wide_unsigned(&self) -> u64 {
         self.wide.Unsigned
     }
+
+    fn numbers(&self) -> RsArray<i32> {
+        [3, 5].into_iter().collect()
+    }
+
+    fn labels(&self) -> RsMap<String, i32> {
+        let mut labels = RsMap::new();
+        labels.insert("Alpha".to_owned(), 1);
+        labels
+    }
+
+    fn tags(&self) -> RsSet<String> {
+        let mut tags = RsSet::new();
+        tags.insert("Beta".to_owned());
+        tags
+    }
+
+    fn probe_text_roundtrip(&self, value: FText, #[out] rust_display: &mut String) -> FText {
+        *rust_display = value.as_str().to_owned();
+        value
+    }
+
+    fn probe_optional_text_and_array(
+        &self,
+        value: Option<FText>,
+        texts: &mut RsArray<FText>,
+    ) -> Option<FText> {
+        texts.reverse();
+        value
+    }
 }
+
+#[uclass(base = "/Script/Engine.Actor")]
+#[derive(Default)]
+struct ARurealBenchmarkActor {}
+
+#[ufunction]
+impl ARurealBenchmarkActor {
+    fn benchmark_noop(&self) {}
+
+    fn benchmark_value(&self, value: i32) -> i32 {
+        value
+    }
+
+    fn bump_i32(&self, value: &mut i32) {
+        *value += 1;
+    }
+
+    fn write_out_i32(&self, #[out] value: &mut i32) {
+        *value = 0x5a5a;
+    }
+}
+
+#[uclass(
+    base = "/Script/Engine.Character",
+    override_components = { Mesh: "/Script/Engine.SkeletalMeshComponent" }
+)]
+#[derive(Default)]
+struct ATestRustComponentOverride {}
