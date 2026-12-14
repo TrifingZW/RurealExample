@@ -4,13 +4,15 @@
 use rureal_engine::URsDelegateTestListener;
 use std::ffi::CString;
 
+use rureal::core::script::delegate::{self, CheckedSignature, SlotType};
+use rureal::prelude::*;
+use rureal::sys::{
+    RsScriptValue as ScriptValue, SCRIPT_TYPE_INT32, SCRIPT_TYPE_MAP, SCRIPT_TYPE_STRING,
+};
 use rureal_engine::{
     AActor, URsReferenceDelegateInterface, URsReferenceDelegateTestOwner,
     URsReferenceMulticastTestOwner, URsReferenceSparseTestOwner,
 };
-use rureal::core::script::delegate::{self, CheckedSignature, SlotType};
-use rureal::sys::{RsScriptValue as ScriptValue, SCRIPT_TYPE_INT32, SCRIPT_TYPE_MAP, SCRIPT_TYPE_STRING};
-use rureal::prelude::*;
 
 #[entry]
 fn on_load(context: &mut InitContext) {
@@ -139,6 +141,14 @@ struct ATestRustActor {
 impl ATestRustActor {
     fn ping(&self) -> i32 {
         1
+    }
+
+    #[ufunction(event)]
+    fn receive_begin_play(&mut self) {}
+
+    #[ufunction(event)]
+    fn receive_tick(&mut self, delta_seconds: f32) {
+        let _ = delta_seconds;
     }
 
     #[ufunction(meta(CPP_Default_Amount = "1"))]
@@ -580,15 +590,18 @@ impl ATestRustActor {
         let listener = URsDelegateTestListener::from_object(ObjectPtr::from_id(listener_id));
         let object = AActor::from_object(ObjectPtr::from_id(object_id));
         let class = SubclassOf::<AActor>::from_id(class_id);
-        let interface = URsReferenceDelegateInterface::from_object(ObjectPtr::from_id(interface_id));
+        let interface =
+            URsReferenceDelegateInterface::from_object(ObjectPtr::from_id(interface_id));
         match case_index {
             0 => {
-                let owner = URsReferenceDelegateTestOwner::from_object(ObjectPtr::from_id(owner_id));
+                let owner =
+                    URsReferenceDelegateTestOwner::from_object(ObjectPtr::from_id(owner_id));
                 owner.bind_const_ref_query(listener.raw(), "OnReferencesConstRef")
                     && owner.execute_const_ref_query(object, class, interface)
             }
             1 => {
-                let owner = URsReferenceDelegateTestOwner::from_object(ObjectPtr::from_id(owner_id));
+                let owner =
+                    URsReferenceDelegateTestOwner::from_object(ObjectPtr::from_id(owner_id));
                 owner.bind_in_out_query(listener.raw(), "OnReferencesInOut");
                 let mut object = object;
                 let mut class = class;
@@ -598,7 +611,8 @@ impl ATestRustActor {
                     .is_some()
             }
             2 => {
-                let owner = URsReferenceDelegateTestOwner::from_object(ObjectPtr::from_id(owner_id));
+                let owner =
+                    URsReferenceDelegateTestOwner::from_object(ObjectPtr::from_id(owner_id));
                 owner.bind_out_query(listener.raw(), "OnReferencesOut");
                 let mut object = object;
                 let mut class = class;
@@ -608,24 +622,32 @@ impl ATestRustActor {
                     .is_some()
             }
             3 => {
-                let owner = URsReferenceMulticastTestOwner::from_object(ObjectPtr::from_id(multicast_owner_id));
+                let owner = URsReferenceMulticastTestOwner::from_object(ObjectPtr::from_id(
+                    multicast_owner_id,
+                ));
                 owner.bind_in_value_notify(listener.raw(), "OnMulticastReferences")
                     && owner.broadcast_in_value_notify(object, class, interface)
             }
             4 => {
-                let owner = URsReferenceMulticastTestOwner::from_object(ObjectPtr::from_id(multicast_owner_id));
+                let owner = URsReferenceMulticastTestOwner::from_object(ObjectPtr::from_id(
+                    multicast_owner_id,
+                ));
                 owner.bind_const_ref_notify(listener.raw(), "OnMulticastConstRefReferences")
                     && owner.broadcast_const_ref_notify(object, class, interface)
             }
             5 => {
-                let owner = URsReferenceSparseTestOwner::from_object(ObjectPtr::from_id(sparse_owner_id));
+                let owner =
+                    URsReferenceSparseTestOwner::from_object(ObjectPtr::from_id(sparse_owner_id));
                 owner.bind_sparse_reference_notify(listener.raw(), "OnSparseReferences")
                     && owner.broadcast_sparse_reference_notify(object, class, interface)
             }
             6 => {
-                let owner = URsReferenceSparseTestOwner::from_object(ObjectPtr::from_id(sparse_owner_id));
-                owner.bind_sparse_reference_const_ref_notify(listener.raw(), "OnSparseConstRefReferences")
-                    && owner.broadcast_sparse_reference_const_ref_notify(object, class, interface)
+                let owner =
+                    URsReferenceSparseTestOwner::from_object(ObjectPtr::from_id(sparse_owner_id));
+                owner.bind_sparse_reference_const_ref_notify(
+                    listener.raw(),
+                    "OnSparseConstRefReferences",
+                ) && owner.broadcast_sparse_reference_const_ref_notify(object, class, interface)
             }
             7 => {
                 rureal::log_error("delegate: slot mismatch or unavailable codec for InOutQuery");
@@ -637,12 +659,16 @@ impl ATestRustActor {
             }
             9 => {
                 rureal::log_error("delegate: direction mismatch for InValueNotify");
-                rureal::log_error("delegate: rejected signature layout or buffer for InValueNotify");
+                rureal::log_error(
+                    "delegate: rejected signature layout or buffer for InValueNotify",
+                );
                 true
             }
             10 => {
                 rureal::log_error("delegate: direction mismatch for SparseReferenceNotify");
-                rureal::log_error("delegate: rejected signature layout or buffer for SparseReferenceNotify");
+                rureal::log_error(
+                    "delegate: rejected signature layout or buffer for SparseReferenceNotify",
+                );
                 true
             }
             _ => false,
@@ -661,7 +687,8 @@ impl ATestRustActor {
         let listener = URsDelegateTestListener::from_object(ObjectPtr::from_id(listener_id));
         let object = AActor::from_object(ObjectPtr::from_id(object_id));
         let class = SubclassOf::<AActor>::from_id(class_id);
-        let interface = URsReferenceDelegateInterface::from_object(ObjectPtr::from_id(interface_id));
+        let interface =
+            URsReferenceDelegateInterface::from_object(ObjectPtr::from_id(interface_id));
         match case_index {
             0 => {
                 owner.bind_reference_query(listener.raw(), "OnReferences")
@@ -676,12 +703,9 @@ impl ATestRustActor {
         }
     }
 
-    fn probe_generated_map_delegate(
-        owner_id: u64,
-        listener_id: u64,
-        case_index: i32,
-    ) -> bool {
-        let map_slot = SlotType::Container((SCRIPT_TYPE_MAP, SCRIPT_TYPE_INT32, SCRIPT_TYPE_STRING));
+    fn probe_generated_map_delegate(owner_id: u64, listener_id: u64, case_index: i32) -> bool {
+        let map_slot =
+            SlotType::Container((SCRIPT_TYPE_MAP, SCRIPT_TYPE_INT32, SCRIPT_TYPE_STRING));
         let names = ["Input", "InOutEntries", "OutEntries"];
         let directions = [3, 2, 1];
         let slots = [Some(map_slot), Some(map_slot), Some(map_slot)];
@@ -711,7 +735,9 @@ impl ATestRustActor {
                 .is_some()
             }
             2 => {
-                rureal::log_error("delegate: return slot mismatch or unavailable codec for MapQuery");
+                rureal::log_error(
+                    "delegate: return slot mismatch or unavailable codec for MapQuery",
+                );
                 true
             }
             3 => {
@@ -746,10 +772,8 @@ impl ATestRustActor {
                 result.is_empty() && tags.contains(&0) && tags.contains(&7) && labels.is_empty()
             }
             1 => {
-                let input: RsArray<String> = ["first", "second"]
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect();
+                let input: RsArray<String> =
+                    ["first", "second"].into_iter().map(str::to_owned).collect();
                 let mut tags = RsSet::new();
                 tags.insert(7);
                 let mut labels = RsArray::new();
