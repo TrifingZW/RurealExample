@@ -1,6 +1,11 @@
 use rureal::prelude::*;
+use rureal_engine::{AActor, USceneComponent};
 
-#[uclass(name = "ANewRustActor", base = "/Script/Engine.Actor")]
+#[uclass(
+    name = "ANewRustActor",
+    base = "/Script/Engine.Actor",
+    components = { Anchor: "/Script/Engine.SceneComponent" }
+)]
 pub struct ANewRustActor {
     base: Base<marker::AActor>,
 
@@ -57,6 +62,57 @@ impl IActor for ANewRustActor {
         info!(
             "ANewRustActor begins play: counter={}, label={}",
             self.counter, self.label
+        );
+
+        // 1) Typed engine view over the script instance's owning object.
+        let actor_object = ObjectPtr::from_id(self.base.id());
+        let actor = AActor::from_object(actor_object);
+        info!(
+            "ANewRustActor engine call: layouts_ok={}, actor_label={:?}, has_authority={:?}",
+            rureal_engine::assert_layouts(),
+            actor.get_actor_label(true),
+            actor.has_authority()
+        );
+
+        // 2) Generated native call returning a verified `FVector` mirror.
+        // SAFETY: the slot is written by the engine as `/Script/CoreUObject.Vector`;
+        // the generated `FVector` mirror is `#[repr(C)]` with matching `f64` fields.
+        let actor_location = unsafe { actor.get_actor_location() };
+        info!("ANewRustActor engine call: actor_location={actor_location:?}");
+
+        // 3) Component lookup by reflected name and by class path.
+        let by_name = actor_component_by_name(actor_object, "Anchor");
+        let by_class = actor_component_by_class(actor_object, "/Script/Engine.SceneComponent");
+        info!(
+            "ANewRustActor component lookup: by_name={:?}, by_class={:?}, same={}",
+            by_name.map(|component| component.id()),
+            by_class.map(|component| component.id()),
+            by_name.is_some() && by_name == by_class
+        );
+
+        if let Some(component) = by_name.or(by_class) {
+            let scene = USceneComponent::from_object(component);
+            // SAFETY: the slot is written by the engine as `/Script/CoreUObject.Vector`;
+            // the generated `FVector` mirror is `#[repr(C)]` with matching `f64` fields.
+            let world_location = unsafe { scene.get_world_location() };
+            info!(
+                "ANewRustActor component: id={}, name={:?}, visible={}, relative_location={:?}, world_location={world_location:?}, is_root={}",
+                component.id(),
+                component.name(),
+                scene.visible(),
+                scene.relative_location(),
+                actor.get_root_component().is_some_and(|root| root.raw() == component)
+            );
+        }
+
+        // 4) Engine property round trip through generated accessors.
+        let previous = actor.custom_time_dilation();
+        actor.set_custom_time_dilation(1.5);
+        let updated = actor.custom_time_dilation();
+        actor.set_custom_time_dilation(previous);
+        info!(
+            "ANewRustActor engine property: CustomTimeDilation {previous} -> {updated} -> {}",
+            actor.custom_time_dilation()
         );
     }
 
