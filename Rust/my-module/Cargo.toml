@@ -1,0 +1,17 @@
+[package]
+name = "my-module"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rureal = { path = "../../Plugins/Rureal/Rust/crates/rureal" }
+
+# Panics are contained at the C ABI boundary.
+[profile.dev]
+panic = "unwind"
+
+[profile.release]
+panic = "unwind"

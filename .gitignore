@@ -81,3 +81,4 @@ Script/
 
 # Project Rust script build output; Cargo.lock and sources stay tracked.
 Rust/target/
+Rust/*/target/
