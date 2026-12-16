@@ -1,6 +1,8 @@
 use rureal::prelude::*;
 use rureal_engine::{AActor, USceneComponent};
 
+use crate::object_ref_probe::ObjectRefProbe;
+
 #[uclass(
     name = "ANewRustActor",
     base = "/Script/Engine.Actor",
@@ -26,6 +28,7 @@ pub struct ANewRustActor {
     label: String,
 
     tick_count: u32,
+    object_ref_probe: ObjectRefProbe,
 }
 
 impl Default for ANewRustActor {
@@ -35,6 +38,7 @@ impl Default for ANewRustActor {
             counter: 10,
             label: String::from("Rureal Actor"),
             tick_count: 0,
+            object_ref_probe: ObjectRefProbe::default(),
         }
     }
 }
@@ -101,7 +105,9 @@ impl IActor for ANewRustActor {
                 component.name(),
                 scene.visible(),
                 scene.relative_location(),
-                actor.get_root_component().is_some_and(|root| root.raw() == component)
+                actor
+                    .get_root_component()
+                    .is_some_and(|root| root.raw() == component)
             );
         }
 
@@ -114,6 +120,8 @@ impl IActor for ANewRustActor {
             "ANewRustActor engine property: CustomTimeDilation {previous} -> {updated} -> {}",
             actor.custom_time_dilation()
         );
+
+        self.object_ref_probe.begin(actor_object);
     }
 
     fn tick(&mut self, delta_seconds: f32) {
@@ -124,6 +132,7 @@ impl IActor for ANewRustActor {
                 self.tick_count, delta_seconds, self.counter
             );
         }
+        self.object_ref_probe.on_tick(self.tick_count);
     }
 
     fn end_play(&mut self, reason: EEndPlayReason) {
@@ -131,5 +140,6 @@ impl IActor for ANewRustActor {
             "ANewRustActor end_play: reason={:?}, tick_count={}, counter={}",
             reason, self.tick_count, self.counter
         );
+        self.object_ref_probe.end_play(reason);
     }
 }

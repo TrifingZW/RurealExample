@@ -16,3 +16,5 @@ mod test_rust_actor;
 mod my_rust_actor;
 
 mod new_rust_actor;
+
+mod object_ref_probe;
