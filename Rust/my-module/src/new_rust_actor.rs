@@ -2,11 +2,13 @@ use rureal::prelude::*;
 use rureal_engine::{AActor, USceneComponent};
 
 use crate::object_ref_probe::ObjectRefProbe;
+use crate::reflection_probe::{EActorMode, FProbeSignal, FProbeStats};
 
 #[uclass(
     name = "ANewRustActor",
     base = "/Script/Engine.Actor",
-    components = { Anchor: "/Script/Engine.SceneComponent" }
+    components = { Anchor: "/Script/Engine.SceneComponent" },
+    delegates = { on_probe_signal: "FProbeSignal" }
 )]
 pub struct ANewRustActor {
     base: Base<marker::AActor>,
@@ -27,6 +29,21 @@ pub struct ANewRustActor {
     )]
     label: String,
 
+    #[uproperty(
+        edit,
+        blueprint_read_write,
+        meta(Category = "Rureal Example", DisplayName = "Mode")
+    )]
+    mode: EActorMode,
+
+    #[uproperty(
+        edit,
+        blueprint_read_write,
+        struct_path = "/Script/RurealGenerated.FProbeStats",
+        meta(Category = "Rureal Example", DisplayName = "Probe Stats")
+    )]
+    probe_stats: FProbeStats,
+
     tick_count: u32,
     object_ref_probe: ObjectRefProbe,
 }
@@ -37,6 +54,8 @@ impl Default for ANewRustActor {
             base: Base::null(),
             counter: 10,
             label: String::from("Rureal Actor"),
+            mode: EActorMode::Idle,
+            probe_stats: FProbeStats::default(),
             tick_count: 0,
             object_ref_probe: ObjectRefProbe::default(),
         }
@@ -58,6 +77,20 @@ impl ANewRustActor {
         );
         self.counter
     }
+
+    /// Apply an enum and struct by value from Blueprint and return updated stats.
+    pub fn apply_probe_stats(&mut self, mode: EActorMode, stats: FProbeStats) -> FProbeStats {
+        self.mode = mode;
+        self.probe_stats = stats;
+        info!(
+            "ANewRustActor apply_probe_stats: mode={mode:?}, counter={}, threshold={:.2}",
+            stats.counter, stats.threshold
+        );
+        FProbeStats {
+            counter: stats.counter + 1,
+            threshold: stats.threshold + 0.5,
+        }
+    }
 }
 
 #[uapi]
@@ -66,6 +99,10 @@ impl IActor for ANewRustActor {
         info!(
             "ANewRustActor begins play: counter={}, label={}",
             self.counter, self.label
+        );
+        info!(
+            "ANewRustActor reflection values: mode={:?}, probe_stats=(counter={}, threshold={:.2})",
+            self.mode, self.probe_stats.counter, self.probe_stats.threshold
         );
 
         // 1) Typed engine view over the script instance's owning object.
@@ -122,6 +159,7 @@ impl IActor for ANewRustActor {
         );
 
         self.object_ref_probe.begin(actor_object);
+        self.schedule_probe_signal(actor_object);
     }
 
     fn tick(&mut self, delta_seconds: f32) {
@@ -130,6 +168,12 @@ impl IActor for ANewRustActor {
             info!(
                 "ANewRustActor tick #{}: delta={:.3}, counter={}",
                 self.tick_count, delta_seconds, self.counter
+            );
+        }
+        if self.tick_count == 1 {
+            info!(
+                "ANewRustActor tick #1 reflection values: mode={:?}, probe_stats=(counter={}, threshold={:.2})",
+                self.mode, self.probe_stats.counter, self.probe_stats.threshold
             );
         }
         self.object_ref_probe.on_tick(self.tick_count);
@@ -141,5 +185,37 @@ impl IActor for ANewRustActor {
             reason, self.tick_count, self.counter
         );
         self.object_ref_probe.end_play(reason);
+    }
+}
+
+impl ANewRustActor {
+    fn schedule_probe_signal(&self, actor_object: ObjectPtr) {
+        let Some(world) = actor_object.world() else {
+            info!("ANewRustActor probe signal skipped: world unavailable");
+            return;
+        };
+        let actor_id = actor_object.id();
+        let value = self.counter;
+        let handle = set_timeout(world, 0.25, move || {
+            let accepted =
+                delegate::broadcast(actor_id, "OnProbeSignal", &[DelegateValue::I32(value)]);
+            info!(
+                "ANewRustActor delayed broadcast OnProbeSignal: accepted={accepted}, value={value}"
+            );
+        });
+        info!(
+            "ANewRustActor delayed broadcast scheduled: ok={}, delay=0.25",
+            handle.is_some()
+        );
+    }
+}
+
+#[uapi]
+impl FProbeSignal for ANewRustActor {
+    fn on_probe_signal(&mut self, value: i32) {
+        info!(
+            "ANewRustActor OnProbeSignal received: value={value}, counter={}",
+            self.counter
+        );
     }
 }
