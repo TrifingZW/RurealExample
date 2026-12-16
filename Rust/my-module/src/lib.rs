@@ -14,3 +14,5 @@ mod my_rust_type2;
 mod test_rust_actor;
 
 mod my_rust_actor;
+
+mod new_rust_actor;
