@@ -57,6 +57,14 @@ pub struct ANewRustActor {
     )]
     probe_history: RsArray<FProbeStats>,
 
+    #[uproperty(
+        edit,
+        blueprint_read_write,
+        object = "/Script/RurealGenerated.IProbeRustContract",
+        meta(Category = "Rureal Example", DisplayName = "Probe Target")
+    )]
+    probe_target: UInterface<()>,
+
     tick_count: u32,
     object_ref_probe: ObjectRefProbe,
     pending_timer: Option<TimerHandle>,
@@ -71,6 +79,7 @@ impl Default for ANewRustActor {
             mode: EActorMode::Idle,
             probe_stats: FProbeStats::default(),
             probe_history: RsArray::new(),
+            probe_target: UInterface::from_id(0),
             tick_count: 0,
             object_ref_probe: ObjectRefProbe::default(),
             pending_timer: None,
@@ -126,6 +135,20 @@ impl ANewRustActor {
         result
     }
 
+    /// Exercise script-enum map key marshaling from Blueprint.
+    pub fn probe_mode_map(&mut self, values: RsMap<EActorMode, i32>) -> i32 {
+        let mut total = 0i32;
+        for (mode, value) in values.iter() {
+            info!("ANewRustActor probe_mode_map input: mode={mode:?}, value={value}");
+            total = total.saturating_add(*value);
+        }
+        info!(
+            "ANewRustActor probe_mode_map: count={}, total={total}",
+            values.len()
+        );
+        total
+    }
+
     /// Exercise string-keyed map marshaling from Blueprint.
     pub fn probe_text_map(&mut self, values: RsMap<String, i32>) -> i32 {
         let mut total = 0i32;
@@ -138,6 +161,27 @@ impl ANewRustActor {
             values.len()
         );
         total
+    }
+
+    /// Reentrant self-call must be rejected with `None` instead of a fabricated result.
+    pub fn probe_reentrant_call(&mut self, value: i32) -> i32 {
+        match self
+            .probe_target
+            .call("RustPing", &[DelegateValue::I32(value)])
+        {
+            Some(InterfaceResult::I32(result)) => {
+                info!("ANewRustActor probe_reentrant_call: unexpected result={result}");
+                result
+            }
+            Some(other) => {
+                info!("ANewRustActor probe_reentrant_call: unexpected result={other:?}");
+                -1
+            }
+            None => {
+                info!("ANewRustActor probe_reentrant_call: rejected as expected (None)");
+                -1
+            }
+        }
     }
 
     /// Calls `BlueprintPing` through `IProbeBlueprintContract` on this Blueprint instance.
@@ -239,6 +283,36 @@ impl IActor for ANewRustActor {
             "ANewRustActor probe_history: count={}",
             self.probe_history.len()
         );
+        info!(
+            "ANewRustActor probe_target: id={}, valid={}",
+            self.probe_target.id(),
+            self.probe_target.is_valid()
+        );
+        if let Some(world) = actor_object.world() {
+            let target_id = self.probe_target.id();
+            let handle = set_timeout(world, 0.05, move || {
+                let target = UInterface::<()>::from_id(target_id);
+                match target.call("RustPing", &[DelegateValue::I32(41)]) {
+                    Some(InterfaceResult::I32(result)) => {
+                        info!(
+                            "ANewRustActor probe_target deferred call RustPing(41): result={result}"
+                        );
+                    }
+                    Some(other) => {
+                        info!(
+                            "ANewRustActor probe_target deferred call RustPing(41): unexpected result={other:?}"
+                        );
+                    }
+                    None => {
+                        info!("ANewRustActor probe_target deferred call RustPing(41): failed");
+                    }
+                }
+            });
+            info!(
+                "ANewRustActor probe_target deferred call scheduled: ok={}, delay=0.05",
+                handle.is_some()
+            );
+        }
 
         self.object_ref_probe.begin(actor_object);
         self.schedule_probe_signal(actor_object);
