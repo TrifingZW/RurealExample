@@ -256,7 +256,7 @@ FRurealRuntimeHost::ResolveObjectId() [RsRuntimeHost.cpp]
    - `probe_mode_array` 验证 `RsArray<EActorMode>` 输入/返回：Blueprint 传入 `[Idle, Listening, Completed]`，Rust 输出 `count=3, active=2`，蓝图打印长度 `3`。
    - `probe_text_map` 验证 `RsMap<String, i32>` 输入：`alpha=10`、`beta=20`，`total=30`。
    - `Probe History`（`RsArray<FProbeStats>`）在 Class Defaults 编辑两项，Rust 回读 `counter=1/2, threshold=1.50/2.50`。
-   - 记录限制：`RsArray<FProbeStats>` 作为脚本函数参数当前无法编译（`FProbeStats` 未实现 `ParamElement`/`ScriptEnum`）；`RsMap<EActorMode, i32>` 因脚本枚举未实现 `RurealKey` 无法编译。
+   - 记录限制：`RsArray<FProbeStats>` 作为脚本函数参数仍不支持自定义结构体容器（阶段 9 已改为宏预检给出清晰错误）；`RsMap<EActorMode, i32>` 已在阶段 9 支持。
 5. **世界子系统**
    - 新增 `subsystem_probe.rs` 的 `UProbeWorldSubsystem`，PIE 日志验证 `initialize → world_begin_play → deinitialize`。
    - `begin_play` 中通过 `world_subsystem` 查询返回子系统对象 id。
@@ -269,6 +269,27 @@ FRurealRuntimeHost::ResolveObjectId() [RsRuntimeHost.cpp]
    - 删除早期脚手架脚本类 `my_rust_type`、`my_rust_type2`、`my_rust_actor`、`test_rust_actor`。
    - 删除旧资产 `BP_Test.uasset`、`NewBlueprint.uasset`。
    - 启动日志仅剩 `ANewRustActor` 与 `UProbeWorldSubsystem`。
+
+### 阶段 9：P0 接口错误传播与容器约束改进
+
+1. **接口调用失败传播**
+   - 在 `RsRuntimeSupport.cpp` 增加线程局部脚本失败作用域；`URsFunction::DispatchRust` 在失败时标记该作用域；
+   - `CallInterfaceFunction` 在动态接口调用期间开启失败作用域，失败时返回 `false`，使 Rust `UInterface::call` 返回 `None`，不再返回伪造的 `Some(I32(0))`；
+   - 已可向上传播的接口脚本失败不再额外抛出 Blueprint 运行时错误。
+   - 验证：临时通过 `begin_play` 重入调用自身 `RustPing`，无头 `-game` 日志出现 `probe_reentrant_call: rejected as expected (None)`，未再出现 `failed with code -1`；延后接口调用仍返回 `result=42`。
+2. **脚本枚举容器键**
+   - 在 `rureal-core` 为 `T: ScriptEnum + Clone` 实现 `RurealKey`（按枚举判别值比较与哈希）；
+   - `RsMap<EActorMode, i32>` 与 `RsSet<EActorMode>` 脚本函数签名现可编译；新增 `probe_mode_map` 探针与 `script_enum_keys_compare_by_discriminant` 单测；
+   - 移除 `rureal/tests/thunk_status.rs` 中重复的 `RurealKey` 实现。
+3. **自定义结构体容器诊断**
+   - `rureal-sys` 的脚本函数签名校验现在对 `RsArray<FProbeStats>`、结构体 Map 值、结构体 Map 键给出明确编译错误，而不是落到晦涩的 `ParamElement`/`ScriptEnum` trait 错误；
+   - 新增 `script_function_containers_reject_script_structs_with_clear_errors` 单测。
+4. **验证结果**
+   - `cargo test --workspace --quiet`（插件 Rust 工作区）：通过；
+   - `cargo fmt --all -- --check`：通过；
+   - UBT 重建 Editor 目标：成功；
+   - `Rureal.Runtime.ScriptEventOverrideAdmission`：Success；
+   - 无头 `-game -nullrhi` 重入接口探针：返回 `None`，无 Blueprint 运行时错误。
 
 ## 4. 当前工程文件
 
@@ -313,6 +334,9 @@ FRurealRuntimeHost::ResolveObjectId() [RsRuntimeHost.cpp]
 | `c6c978f` | `feat(example): verify interfaces lifecycle containers and subsystems` |
 | `48234b1` | `test(example): exercise extended probes in blueprint` |
 | `f60f51e` | `chore(example): remove legacy blueprint assets` |
+| `c02a7c6` | `chore: update Rureal submodule` |
+| `726ee32` | `feat(example): verify interface property and enum map probes` |
+| `bfd79a5` | `test(example): wire interface probe target in blueprint` |
 | `98a4ec3` / `29b5f73` / `64151d4` / `9274565` | `chore: update Rureal submodule` |
 
 ### Rureal 插件子模块
@@ -327,6 +351,9 @@ FRurealRuntimeHost::ResolveObjectId() [RsRuntimeHost.cpp]
 | `1b88ead` | `fix(runtime): inherit metadata for overridden script events` |
 | `2c39918` | `fix(runtime): name script delegate signatures per UHT convention` |
 | `2ffde57` | `fix(macros): stop marking script delegates as editable defaults` |
+| `d69c2f5` | `fix(runtime): propagate dynamic interface call failures` |
+| `75efd18` | `feat(runtime): support script enum container keys` |
+| `51093ae` | `fix(macros): reject script struct containers with clear errors` |
 
 ## 6. 已验证的自动化与命令
 
@@ -334,6 +361,7 @@ FRurealRuntimeHost::ResolveObjectId() [RsRuntimeHost.cpp]
   - `cargo check`（`Rust/my-module`）：通过
   - `cargo test --workspace --quiet`（插件 Rust 工作区）：通过
   - `cargo test -p rureal-macros`：54 项通过
+  - `cargo test -p rureal-core`：218 项通过
   - `cargo fmt --all -- --check`：通过
 - C# 反射导出器：
   - `dotnet build RurealGlue.ubtplugin.csproj`：通过
