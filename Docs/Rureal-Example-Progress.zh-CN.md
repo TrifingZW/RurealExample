@@ -1,6 +1,6 @@
 # RurealExample 使用经历与当前状态
 
-> 更新日期：2026-12-16  
+> 更新日期：2026-12-17  
 > 项目：`D:/UnrealProjects/RurealExample`  
 > 引擎：Unreal Engine 5.8.4（`5.8.4-58902052+++UE5+Release-5.8`，Win64 / x64 / Development）  
 > Rureal 子模块：`Plugins/Rureal`（`https://github.com/TrifingZW/Rureal.git`）  
@@ -30,6 +30,12 @@ RurealExample 是用于调试和验证 Rureal 的载体工程。Rureal 是面向
 | 删除监听器清理 | 已修复并验证 | 解决 UE 5.8 清零序列号导致的悬空引用崩溃 |
 | Rust 测试并行稳定性 | 已修复并验证 | `rureal-core` 测试共享缓存统计串行化 |
 | 枚举/结构体/委托反射 | 已验证 | Blueprint 编译、属性默认值和委托绑定均已通过 PIE 验证；修复了覆盖函数 metadata 继承与委托签名命名，详见阶段 7 |
+| 接口双向调用 | 已验证 | `IProbeRustContract` / `IProbeBlueprintContract`：Blueprint 调用 Rust、Rust 通过 `UInterface::call` 调用 Blueprint 均通过 |
+| 生命周期取消与异步任务 | 已验证 | `end_play` 显式取消计时器、世界清理回收孤儿计时器、PIE 停止后 `spawn` + `sleep` 不恢复执行 |
+| 静态变量 | 已验证 | `GameStaticVar` 跨 PIE 递增保留；`WorldStaticVar` 每次 PIE 重置并由世界清理回收 |
+| 容器与结构体属性 | 已验证 | `RsArray<EActorMode>`、`RsMap<String, i32>` 函数入参/返回；`Probe History`（`RsArray<FProbeStats>`）Class Defaults 编辑与回读通过 |
+| 世界子系统 | 已验证 | `UProbeWorldSubsystem` 生命周期日志与 Rust `world_subsystem` 查询通过 |
+| 委托 Class Defaults 清理 | 已修复并验证 | 移除脚本委托属性的 `Edit` 标记，Class Defaults 不再出现无意义的 `On Probe Signal = 0` 行 |
 
 ## 3. 经历任务时间线
 
@@ -233,6 +239,37 @@ FRurealRuntimeHost::ResolveObjectId() [RsRuntimeHost.cpp]
 - 与改动直接相关的测试通过：`Rureal.Runtime.ScriptEventOverrideAdmission`、`Rureal.Runtime.ScriptDelegateSignatureReference`、`Rureal.Runtime.FailedEntryReflection`、4 个 `Descriptor*Rejections`、`Rureal.Runtime.ScriptInheritanceLifecycle`、`Rureal.Runtime.DeferredDeletionSerialReset`。
 - 在 `RurealExample` 中执行全量 `Rureal.*` 套件为 135 通过 / 51 失败：失败项都依赖插件自带夹具脚本/探测函数（如 `ITestRustProbe`、`ProbeArrayReturnStaging`、`rureal_template` 等）未在本工程加载；`Rureal.UnloadSafety` 的崩溃已在未修改的基线版本复现，属于既有问题，与本次改动无关。完整 177 项需在插件夹具环境运行。
 
+### 阶段 8：接口、生命周期、容器与子系统扩展验证
+
+继续以 `my-module` 探针扩展真实使用体验：
+
+1. **接口 `#[uinterface]` 双向调用**
+   - 新增 `interface_probe.rs`：`IProbeRustContract` 由 Rust 实现 `RustPing`，`IProbeBlueprintContract` 由 Blueprint 实现 `BlueprintPing`。
+   - PIE 验证：`begin_play` 自动调用 `BlueprintPing(5)` 返回 `105`；Blueprint 调用 `RustPing(10)` 进入 Rust 实现；`Invoke Blueprint Ping(20/30)` 返回 `120/130`。
+   - 未实现接口时失败路径返回 `None` 并输出明确提示，不崩溃。
+2. **生命周期取消与异步任务**
+   - `begin_play` 调度 8 秒可取消计时器、5 秒孤儿计时器与 4 秒 `spawn` + `sleep` 异步任务。
+   - `end_play` 显式取消并输出 `cancel_result=Some(true)`；PIE 提前停止并等待超过延迟后，孤儿计时器与异步任务均未触发。
+3. **静态变量**
+   - 连续两次 PIE 日志：`game=0->1`、`game=1->2`，`world` 两次均为 `0->1`，验证进程级持久与世界级隔离清理。
+4. **容器与结构体属性**
+   - `probe_mode_array` 验证 `RsArray<EActorMode>` 输入/返回：Blueprint 传入 `[Idle, Listening, Completed]`，Rust 输出 `count=3, active=2`，蓝图打印长度 `3`。
+   - `probe_text_map` 验证 `RsMap<String, i32>` 输入：`alpha=10`、`beta=20`，`total=30`。
+   - `Probe History`（`RsArray<FProbeStats>`）在 Class Defaults 编辑两项，Rust 回读 `counter=1/2, threshold=1.50/2.50`。
+   - 记录限制：`RsArray<FProbeStats>` 作为脚本函数参数当前无法编译（`FProbeStats` 未实现 `ParamElement`/`ScriptEnum`）；`RsMap<EActorMode, i32>` 因脚本枚举未实现 `RurealKey` 无法编译。
+5. **世界子系统**
+   - 新增 `subsystem_probe.rs` 的 `UProbeWorldSubsystem`，PIE 日志验证 `initialize → world_begin_play → deinitialize`。
+   - `begin_play` 中通过 `world_subsystem` 查询返回子系统对象 id。
+6. **委托属性 Class Defaults 噪音**
+   - 现象：Class Defaults 中出现 `On Probe Signal = 0` 的可编辑行。
+   - 原因：`#[uclass]` 宏为委托属性设置了 `SCRIPT_PROPERTY_EDIT`。
+   - 修复：移除 `Edit` 标记，仅保留 `BlueprintVisible | BlueprintAssignable`；增加宏单元测试 `delegate_properties_are_blueprint_assignable_without_editable_defaults`。
+   - 验证：Class Defaults 行消失，Event Dispatchers 与 PIE 委托绑定保持正常。
+7. **清理历史遗留**
+   - 删除早期脚手架脚本类 `my_rust_type`、`my_rust_type2`、`my_rust_actor`、`test_rust_actor`。
+   - 删除旧资产 `BP_Test.uasset`、`NewBlueprint.uasset`。
+   - 启动日志仅剩 `ANewRustActor` 与 `UProbeWorldSubsystem`。
+
 ## 4. 当前工程文件
 
 ### Rust 脚本模块
@@ -240,24 +277,27 @@ FRurealRuntimeHost::ResolveObjectId() [RsRuntimeHost.cpp]
 - `Rust/my-module/Cargo.toml`
   - 依赖 `rureal` 与 `rureal-engine`
 - `Rust/my-module/src/lib.rs`
-  - 注册 `my_rust_type`、`my_rust_type2`、`test_rust_actor`、`my_rust_actor`、`new_rust_actor`、`object_ref_probe`、`reflection_probe`
+  - 注册 `new_rust_actor`、`object_ref_probe`、`reflection_probe`、`interface_probe`、`subsystem_probe`
 - `Rust/my-module/src/new_rust_actor.rs`
-  - 主要验证载体：生命周期、引擎调用、组件、属性往返、引用探针接入、枚举/结构体/委托验证
+  - 主要验证载体：生命周期、引擎调用、组件、属性往返、引用探针、接口调用、计时器/异步任务、静态变量、容器、WorldSubsystem 查询
 - `Rust/my-module/src/object_ref_probe.rs`
   - 对象引用、GC、软引用、销毁与 Drop 探针
 - `Rust/my-module/src/reflection_probe.rs`
   - 枚举、结构体、委托类型定义
-- 既有脚本类：`my_rust_actor.rs`、`my_rust_type.rs`、`my_rust_type2.rs`、`test_rust_actor.rs`
+- `Rust/my-module/src/interface_probe.rs`
+  - `IProbeRustContract` 与 `IProbeBlueprintContract` 接口定义
+- `Rust/my-module/src/subsystem_probe.rs`
+  - `UProbeWorldSubsystem` 世界子系统探针
 
 ### 工程内容
 
 - `Content/BP_NewRustActor.uasset`
-  - 继承 `ANewRustActor` 的 Blueprint；Event BeginPlay 调用父实现，绑定 `OnProbeSignal` 输出 `Hello`，并验证 `Mode`/`Probe Stats`/`Counter` 默认值
+  - 继承 `ANewRustActor` 的 Blueprint；实现 `IProbeBlueprintContract`，调用 `Rust Ping`、`Invoke Blueprint Ping`、`Probe Mode Array`、`Probe Text Map`，绑定 `OnProbeSignal` 输出 `Hello`，并验证 `Mode`/`Probe Stats`/`Probe History`/`Counter` 默认值
 - `Content/RurealExample/RurealExampleLevel.umap`
   - 放置 `BP_NewRustActor` 的默认测试关卡
 - `Config/DefaultEngine.ini`
   - 默认地图与启动地图指向 `RurealExampleLevel`
-- 其它既有资产：`BP_Test.uasset`、`NewBlueprint.uasset`
+- 已删除旧资产：`BP_Test.uasset`、`NewBlueprint.uasset`
 
 ## 5. 关键提交记录
 
@@ -268,8 +308,11 @@ FRurealRuntimeHost::ResolveObjectId() [RsRuntimeHost.cpp]
 | `8cd8c88` | `feat(example): exercise engine calls and default component` |
 | `ddcf6dc` | `feat(example): verify object reference ownership` |
 | `9ed9b93` | `feat(example): exercise reflection enums structs delegates` |
-| `ec1d623` / `0f2b317` | `chore: update Rureal submodule` |
+| `ec1d623` / `0f2b317` / `33c6d92` | `chore: update Rureal submodule` |
 | `27211e7` | `test(example): verify blueprint override and delegate binding` |
+| `c6c978f` | `feat(example): verify interfaces lifecycle containers and subsystems` |
+| `48234b1` | `test(example): exercise extended probes in blueprint` |
+| `f60f51e` | `chore(example): remove legacy blueprint assets` |
 | `98a4ec3` / `29b5f73` / `64151d4` / `9274565` | `chore: update Rureal submodule` |
 
 ### Rureal 插件子模块
@@ -283,12 +326,14 @@ FRurealRuntimeHost::ResolveObjectId() [RsRuntimeHost.cpp]
 | `a923a08` | `fix(reflection): use byte-backed enums and distinct delegate handlers` |
 | `1b88ead` | `fix(runtime): inherit metadata for overridden script events` |
 | `2c39918` | `fix(runtime): name script delegate signatures per UHT convention` |
+| `2ffde57` | `fix(macros): stop marking script delegates as editable defaults` |
 
 ## 6. 已验证的自动化与命令
 
 - Rust：
   - `cargo check`（`Rust/my-module`）：通过
   - `cargo test --workspace --quiet`（插件 Rust 工作区）：通过
+  - `cargo test -p rureal-macros`：54 项通过
   - `cargo fmt --all -- --check`：通过
 - C# 反射导出器：
   - `dotnet build RurealGlue.ubtplugin.csproj`：通过
@@ -308,6 +353,7 @@ FRurealRuntimeHost::ResolveObjectId() [RsRuntimeHost.cpp]
     - `Rureal.DescriptorHeaderRejections`
     - `Rureal.DescriptorPayloadRejections`
     - `Rureal.DescriptorFunctionTableRejections`
+  - 最终重建后 `Rureal.Runtime.ScriptEventOverrideAdmission` 冒烟：通过
   - 自动 `UnrealEditor -game -nullrhi` 冒烟：通过，无 `LogRureal: Error`
 
 ## 7. 尚待完成 / 需要注意
@@ -316,10 +362,10 @@ FRurealRuntimeHost::ResolveObjectId() [RsRuntimeHost.cpp]
    - `RurealExample` 未加载插件自带测试夹具脚本/模块，直接运行 `Rureal.*` 会有 51 项夹具依赖失败；完整 177 项需在插件夹具环境运行。
    - `Rureal.UnloadSafety` 的崩溃已在未修改的基线版本复现，需单独跟踪。
 2. **后续可继续体验的方向**
-   - 结构体/枚举在更多容器和嵌套场景中的表现；
-   - 接口 `#[uinterface]` 的双向调用；
-   - 定时器、异步加载与 `spawn` 在 `end_play`/世界清理时的取消；
-   - 子系统、静态变量；
+   - 接口引用属性、接口生命周期/GC 失效与原生接口实现；
+   - 异步加载 `AsyncObject` 的世界清理取消，以及把非 `Send` Future 接入 `spawn` 的体验问题；
+   - GameInstance / Engine / LocalPlayer 子系统；
+   - 结构体/枚举更复杂嵌套容器，以及脚本函数容器参数对自定义结构体/枚举的限制；
    - 复制与 RPC（`rpc_*`、`mark_actor_replicates` 等）。
 
 ## 8. 备注
