@@ -1,8 +1,13 @@
 use rureal::prelude::*;
 use rureal_engine::{AActor, USceneComponent};
 
+use crate::interface_probe::IProbeRustContract;
 use crate::object_ref_probe::ObjectRefProbe;
 use crate::reflection_probe::{EActorMode, FProbeSignal, FProbeStats};
+
+static PROBE_GAME_COUNTER: GameStaticVar<i32> = GameStaticVar::new("my-module.probe.game_counter");
+static PROBE_WORLD_COUNTER: WorldStaticVar<i32> =
+    WorldStaticVar::new("my-module.probe.world_counter");
 
 #[uclass(
     name = "ANewRustActor",
@@ -44,8 +49,17 @@ pub struct ANewRustActor {
     )]
     probe_stats: FProbeStats,
 
+    #[uproperty(
+        edit,
+        blueprint_read_write,
+        struct_path = "/Script/RurealGenerated.FProbeStats",
+        meta(Category = "Rureal Example", DisplayName = "Probe History")
+    )]
+    probe_history: RsArray<FProbeStats>,
+
     tick_count: u32,
     object_ref_probe: ObjectRefProbe,
+    pending_timer: Option<TimerHandle>,
 }
 
 impl Default for ANewRustActor {
@@ -56,8 +70,10 @@ impl Default for ANewRustActor {
             label: String::from("Rureal Actor"),
             mode: EActorMode::Idle,
             probe_stats: FProbeStats::default(),
+            probe_history: RsArray::new(),
             tick_count: 0,
             object_ref_probe: ObjectRefProbe::default(),
+            pending_timer: None,
         }
     }
 }
@@ -89,6 +105,61 @@ impl ANewRustActor {
         FProbeStats {
             counter: stats.counter + 1,
             threshold: stats.threshold + 0.5,
+        }
+    }
+
+    /// Exercise enum array marshaling from Blueprint and back.
+    pub fn probe_mode_array(&mut self, modes: RsArray<EActorMode>) -> RsArray<EActorMode> {
+        let mut active = 0usize;
+        let mut result = RsArray::new();
+        for mode in modes.iter() {
+            info!("ANewRustActor probe_mode_array input: mode={mode:?}");
+            if *mode != EActorMode::Idle {
+                active += 1;
+            }
+            result.push(*mode);
+        }
+        info!(
+            "ANewRustActor probe_mode_array: count={}, active={active}",
+            result.len()
+        );
+        result
+    }
+
+    /// Exercise string-keyed map marshaling from Blueprint.
+    pub fn probe_text_map(&mut self, values: RsMap<String, i32>) -> i32 {
+        let mut total = 0i32;
+        for (key, value) in values.iter() {
+            info!("ANewRustActor probe_text_map input: key={key:?}, value={value}");
+            total = total.saturating_add(*value);
+        }
+        info!(
+            "ANewRustActor probe_text_map: count={}, total={total}",
+            values.len()
+        );
+        total
+    }
+
+    /// Calls `BlueprintPing` through `IProbeBlueprintContract` on this Blueprint instance.
+    pub fn invoke_blueprint_ping(&mut self, value: i32) -> i32 {
+        let interface = UInterface::<()>::from_id(self.base.id());
+        match interface.call("BlueprintPing", &[DelegateValue::I32(value)]) {
+            Some(InterfaceResult::I32(result)) => {
+                info!("ANewRustActor interface call BlueprintPing: value={value}, result={result}");
+                result
+            }
+            Some(other) => {
+                info!(
+                    "ANewRustActor interface call BlueprintPing: value={value}, unexpected result={other:?}"
+                );
+                -1
+            }
+            None => {
+                info!(
+                    "ANewRustActor interface call BlueprintPing: value={value}, failed (implement IProbeBlueprintContract on the Blueprint)"
+                );
+                -1
+            }
         }
     }
 }
@@ -158,8 +229,24 @@ impl IActor for ANewRustActor {
             actor.custom_time_dilation()
         );
 
+        for (index, item) in self.probe_history.iter().enumerate() {
+            info!(
+                "ANewRustActor probe_history[{index}]: counter={}, threshold={:.2}",
+                item.counter, item.threshold
+            );
+        }
+        info!(
+            "ANewRustActor probe_history: count={}",
+            self.probe_history.len()
+        );
+
         self.object_ref_probe.begin(actor_object);
         self.schedule_probe_signal(actor_object);
+        self.schedule_session_timer(actor_object);
+        self.schedule_async_probe(actor_object);
+        self.probe_static_vars(actor_object);
+        self.probe_world_subsystem(actor_object);
+        let _ = self.invoke_blueprint_ping(5);
     }
 
     fn tick(&mut self, delta_seconds: f32) {
@@ -184,11 +271,78 @@ impl IActor for ANewRustActor {
             "ANewRustActor end_play: reason={:?}, tick_count={}, counter={}",
             reason, self.tick_count, self.counter
         );
+        let cancel_result = self.pending_timer.take().map(|handle| handle.cancel());
+        info!("ANewRustActor end_play timer cleanup: cancel_result={cancel_result:?}");
         self.object_ref_probe.end_play(reason);
     }
 }
 
 impl ANewRustActor {
+    fn schedule_session_timer(&mut self, actor_object: ObjectPtr) {
+        let Some(world) = actor_object.world() else {
+            info!("ANewRustActor lifecycle timer skipped: world unavailable");
+            return;
+        };
+        self.pending_timer = set_timeout(world, 8.0, || {
+            info!("ANewRustActor lifecycle timer fired (UNEXPECTED after end_play cancel)");
+        });
+        info!(
+            "ANewRustActor lifecycle timer scheduled: ok={}, delay=8.0",
+            self.pending_timer.is_some()
+        );
+        let orphan_handle = set_timeout(world, 5.0, || {
+            info!("ANewRustActor orphan timer fired (UNEXPECTED after world teardown)");
+        });
+        info!(
+            "ANewRustActor orphan timer scheduled: ok={}, delay=5.0",
+            orphan_handle.is_some()
+        );
+    }
+
+    fn probe_world_subsystem(&self, actor_object: ObjectPtr) {
+        match world_subsystem::<()>(actor_object, "/Script/RurealGenerated.UProbeWorldSubsystem") {
+            Some(subsystem) => {
+                info!(
+                    "ANewRustActor world subsystem lookup: id={}",
+                    subsystem.id()
+                );
+            }
+            None => {
+                info!("ANewRustActor world subsystem lookup: not found");
+            }
+        }
+    }
+
+    fn probe_static_vars(&self, actor_object: ObjectPtr) {
+        let game_before = PROBE_GAME_COUNTER.get_or_init(|| 0);
+        let game_next = game_before + 1;
+        PROBE_GAME_COUNTER.set(game_next);
+
+        let world = actor_object.world();
+        let world_before = world
+            .and_then(|value| PROBE_WORLD_COUNTER.get(value))
+            .unwrap_or(0);
+        let world_next = world_before + 1;
+        let world_set = world.is_some_and(|value| PROBE_WORLD_COUNTER.set(value, world_next));
+        info!(
+            "ANewRustActor static vars: game={game_before}->{game_next}, world={world_before}->{world_next}, world_set={world_set}"
+        );
+    }
+
+    fn schedule_async_probe(&self, actor_object: ObjectPtr) {
+        let Some(world) = actor_object.world() else {
+            info!("ANewRustActor async probe skipped: world unavailable");
+            return;
+        };
+        let world_id = world.id();
+        let _ = spawn(async move {
+            info!("ANewRustActor async probe started");
+            sleep(ObjectPtr::from_id(world_id), 4.0).await;
+            info!("ANewRustActor async probe resumed (UNEXPECTED after PIE stop)");
+        });
+        info!("ANewRustActor async probe scheduled: delay=4.0");
+    }
+
     fn schedule_probe_signal(&self, actor_object: ObjectPtr) {
         let Some(world) = actor_object.world() else {
             info!("ANewRustActor probe signal skipped: world unavailable");
@@ -217,5 +371,16 @@ impl FProbeSignal for ANewRustActor {
             "ANewRustActor OnProbeSignal received: value={value}, counter={}",
             self.counter
         );
+    }
+}
+
+#[uapi]
+impl IProbeRustContract for ANewRustActor {
+    fn rust_ping(&mut self, value: i32) -> i32 {
+        info!(
+            "ANewRustActor RustPing (Rust implementation): value={value}, counter={}",
+            self.counter
+        );
+        value.saturating_add(1)
     }
 }
